@@ -23,9 +23,9 @@ decord.bridge.set_bridge("torch")
 ##########  loaders  ##########
 
 
-def load_prompts(prompt_path: Path) -> List[str]:
+def load_prompts(prompt_path: Path, *, keep_empty: bool = False) -> List[str]:
     with open(prompt_path, "r", encoding="utf-8") as file:
-        return [line.strip() for line in file.readlines() if len(line.strip()) > 0]
+        return [line.strip() for line in file if keep_empty or line.strip()]
 
 
 def load_videos(video_path: Path) -> List[Path]:
@@ -124,10 +124,12 @@ def preprocess_video_with_resize(
 
 
 def preprocess_video_match(
-    video_path: Path | str,
+    video_path: Path | str | torch.Tensor,
     is_match: bool = False,
     target_height: int = None,
     target_width: int = None,
+    *,
+    expected_frames: int | None = None,
 ) -> torch.Tensor:
     """
     Loads a single video.
@@ -175,6 +177,11 @@ def preprocess_video_match(
             video_num_frames = len(video_reader)
             frames = video_reader.get_batch(list(range(video_num_frames)))
             F, H, W, C = frames.shape
+    if expected_frames is not None and F != expected_frames:
+        source = "Input tensor" if isinstance(video_path, torch.Tensor) else video_path
+        raise ValueError(
+            f"{source} has {F} frames; expected {expected_frames} to match the reference"
+        )
     if target_height is not None and target_width is not None:
         frames_nchw = frames.permute(0, 3, 1, 2).contiguous()
         frames_nchw = torch.nn.functional.interpolate(
@@ -187,8 +194,7 @@ def preprocess_video_match(
         frames = frames_nchw.permute(0, 2, 3, 1).contiguous()
         H, W = frames.shape[1], frames.shape[2]
     if is_match:
-        # Append copies of the last frame at the end so (F-1) % 8 == 0 (no insertion in the middle).
-        # To restore: use remove_tail_padded_frames(frames, original_F) or keep original_F and slice frames[:original_F].
+        # Pad only the tail. The receiver crops predictions to the original reference length.
         remainder = (F - 1) % 8
         if remainder != 0:
             last_frame = frames[-1:]

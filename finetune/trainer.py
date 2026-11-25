@@ -5,6 +5,7 @@ import json
 import logging
 import math
 import multiprocessing
+import re
 from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
@@ -41,6 +42,7 @@ from finetune.data_modules.utils import (
     preprocess_video_match,
     crop_padded_video,
 )
+from finetune.evaluation import save_prediction_frames
 from finetune.schemas import Args, Components, State
 from finetune.utils import (
     cast_training_params,
@@ -423,51 +425,27 @@ class Trainer:
         self.state.num_update_steps_per_epoch = num_update_steps_per_epoch
 
     def prepare_for_validation(self):
-        assert (
-            self.args.validation_videos is not None
-            or self.args.validation_images is not None
-        ), "validation_videos and validation_images must be specified"
-        if self.args.validation_videos is not None:
-            validation_videos = load_videos(
-                self.args.validation_dir / self.args.validation_videos
-            )
+        validation_videos = load_videos(
+            self.args.validation_dir / self.args.validation_videos
+        )
+        validation_ref_videos = load_videos(
+            self.args.validation_dir / self.args.validation_ref_videos
+        )
         if self.args.validation_images is not None:
             validation_images = load_images(
                 self.args.validation_dir / self.args.validation_images
             )
         else:
             validation_images = [None] * len(validation_videos)
-        if self.args.eval_metric_list != "":
-            eval_metric_list = [
-                m.strip().lower() for m in self.args.eval_metric_list.split(",")
-            ]
-            self.eval_metric_list = {}
-            for name in eval_metric_list:
-                try:
-                    self.eval_metric_list[name] = (
-                        pyiqa.create_metric(name).to(self.accelerator.device).eval()
-                    )
-                except Exception as e:
-                    raise RuntimeError(
-                        f"Failed to initialize required metric {name}"
-                    ) from e
-        else:
-            self.eval_metric_list = None
-        if self.args.validation_ref_videos is not None:
-            validation_ref_videos = load_videos(
-                self.args.validation_dir / self.args.validation_ref_videos
-            )
-        else:
-            validation_ref_videos = [None] * len(validation_videos)
         if self.args.validation_ref_images is not None:
-            validation_ref_images = load_videos(
+            validation_ref_images = load_images(
                 self.args.validation_dir / self.args.validation_ref_images
             )
         else:
             validation_ref_images = [None] * len(validation_videos)
         if self.args.validation_prompts is not None:
             validation_prompts = load_prompts(
-                self.args.validation_dir / self.args.validation_prompts
+                self.args.validation_dir / self.args.validation_prompts, keep_empty=True
             )
         else:
             validation_prompts = [""] * len(validation_videos)
@@ -490,10 +468,22 @@ class Trainer:
         expected = len(validation_videos)
         if not expected:
             raise ValueError("The validation manifest is empty")
+        clip_ids = [path.stem for path in validation_videos]
+        unique_ids = set(clip_ids)
+        if len(unique_ids) != expected:
+            raise ValueError(
+                "LQ clip IDs must be unique because they name the output files"
+            )
+        if len(validation_prompts) != expected:
+            raise ValueError(
+                f"Expected {expected} validation prompts, found {len(validation_prompts)}"
+            )
         for name, paths in [
             ("LQ", validation_videos),
             ("GT", validation_ref_videos),
             ("metadata", self.state.validation_ref_edges),
+            ("image", validation_images),
+            ("reference image", validation_ref_images),
         ]:
             if len(paths) != expected:
                 raise ValueError(
@@ -502,6 +492,34 @@ class Trainer:
             for path in paths:
                 if path is not None and not Path(path).is_file():
                     raise FileNotFoundError(path)
+            if name in ("GT", "metadata") and paths[0] is not None:
+                ids = [path.stem for path in paths]
+                if name == "metadata":
+                    # MetaSPS adds the retention level to its decoded edge filenames.
+                    ids = [
+                        s if s in unique_ids else re.sub(r"_top\d+p$", "", s)
+                        for s in ids
+                    ]
+                # Custom names can differ, but a known ID must match its LQ row.
+                if any(
+                    actual in unique_ids and actual != expected_id
+                    for actual, expected_id in zip(ids, clip_ids)
+                ):
+                    raise ValueError(f"{name} clip order differs from the LQ manifest")
+
+        self.eval_metric_list = None
+        if self.args.eval_metric_list:
+            self.eval_metric_list = {}
+            for metric in self.args.eval_metric_list.split(","):
+                name = metric.strip().lower()
+                try:
+                    self.eval_metric_list[name] = (
+                        pyiqa.create_metric(name).to(self.accelerator.device).eval()
+                    )
+                except Exception as e:
+                    raise RuntimeError(
+                        f"Failed to initialize required metric {name}"
+                    ) from e
 
     def prepare_trackers(self) -> None:
         logger.info("Initializing trackers")
@@ -975,7 +993,11 @@ class Trainer:
                 H_, W_ = (ref_video.shape[2], ref_video.shape[3])
                 if self.args.raw_test:
                     video = preprocess_video_match(
-                        video, is_match=True, target_height=H_, target_width=W_
+                        video,
+                        is_match=True,
+                        target_height=H_,
+                        target_width=W_,
+                        expected_frames=ref_video.shape[0],
                     )
                 else:
                     video = preprocess_video_with_resize(
@@ -991,7 +1013,9 @@ class Trainer:
                         )
                 elif getattr(self.args, "enable_canny", False):
                     if self.args.raw_test:
-                        ref_edges = preprocess_video_match(ref_edges, is_match=True)
+                        ref_edges = preprocess_video_match(
+                            ref_edges, is_match=True, expected_frames=ref_video.shape[0]
+                        )
                     else:
                         ref_edges = preprocess_video_with_resize(
                             ref_edges,
@@ -1118,9 +1142,7 @@ class Trainer:
                 ).to(torch.float32)
             if self.args.val_only:
                 frame_dir = Path(self.args.output_dir) / "frames" / name_file
-                frame_dir.mkdir(parents=True, exist_ok=True)
-                for index, frame in enumerate(validation_artifacts[0][1]):
-                    frame.save(frame_dir / f"{index:08d}.png")
+                save_prediction_frames(validation_artifacts[0][1], frame_dir)
             ref_video_norm: Optional[torch.Tensor] = None
             if ref_video is not None:
                 ref_video_norm = ref_video.to(torch.float32).clamp(0, 255) / 255.0

@@ -25,7 +25,7 @@ MetaVSR encodes low-quality video and decoded edge metadata through the same nat
 
 ## Installation
 
-Use Python 3.11, CUDA-enabled PyTorch, and FFmpeg.
+Use Python 3.11, CUDA-enabled PyTorch, and FFmpeg. For MetaSPS source downloads, use FFmpeg 7+ with libx264 and AV1 decoding, and Node.js or Deno.
 
 ```bash
 git clone https://github.com/GuoJiaqi-1020/MetaVSR.git
@@ -60,7 +60,7 @@ The evaluation inputs and Stage 2 checkpoint reproduce the MetaVSR results in th
 | MetaVSR Stage 1 | Stage 2 training | [link](https://huggingface.co/Jacky1020/MetaVSR/tree/main/stage1) |
 | MetaVSR Stage 2 | Inference | [link](https://huggingface.co/Jacky1020/MetaVSR/tree/main/stage2) |
 
-The evaluation inputs pair compressed low-resolution videos with frame-aligned edge metadata. The published rates count the target-bitrate H.264 video and the JBIG2 edge bitstreams in bytes.
+The evaluation inputs pair compressed low-resolution videos with frame-aligned edge metadata. The published rates count the H.264 video and the JBIG2 edge bitstreams in bytes. For MetaSPS, the video size is measured before adding noise and blur.
 
 ## MetaSPS dataset
 
@@ -71,7 +71,7 @@ python -m pip install -U 'yt-dlp[default]'
 python scripts/prepare_metasps.py
 ```
 
-Use `--video-level 25` for stronger LR compression. Regenerated noise can slightly affect scores. [Baseline video and edge sizes per clip](https://huggingface.co/datasets/Jacky1020/MetaSPS/blob/main/rates/baseline.csv)
+Section 4 of the paper describes varying QP. The release sets the H.264 target bitrate directly, so `--video-level 25` targets 25% of the reference LR bitrate. Source re-encoding and regenerated noise can slightly affect scores. [Baseline video and edge sizes per clip](https://huggingface.co/datasets/Jacky1020/MetaSPS/blob/main/rates/baseline.csv)
 
 <sub>For reproducibility (Table 1 in the paper), we provide the <a href="https://drive.google.com/file/d/1X548IU5EnI-gEwTKzPocycCLQ5djiYBj/view?usp=sharing">LR clips</a> and an <a href="https://drive.google.com/file/d/1Gsp5gQCCpTFJ63P87bt1_LN5UfZOC1Cz/view?usp=sharing">HR backup</a> in case a source video becomes unavailable.</sub>
 

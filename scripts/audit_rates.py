@@ -20,27 +20,26 @@ def audit(manifest):
             raise ValueError(f"Duplicate clip: {clip}")
         seen.add(clip)
 
-        def size(value):
-            if not value:
+        def bitstream(value):
+            if not isinstance(value, str) or not value:
                 raise ValueError(f"Missing bitstream path for {clip}")
-            path = manifest.parent / value
+            path = (manifest.parent / value).resolve()
             if not path.is_file():
                 raise FileNotFoundError(path)
-            return path.stat().st_size
+            return path
 
-        original = size(row["original_lq"])
-        video = size(row["compressed_lq"])
+        original = bitstream(row["original_lq"]).stat().st_size
+        video = bitstream(row["compressed_lq"]).stat().st_size
         # JSON list supports independent JBIG2 chunks; every transmitted file is counted.
         metadata_paths = json.loads(row["metadata"])
-        if (
-            not isinstance(metadata_paths, list)
-            or not metadata_paths
-            or len(set(metadata_paths)) != len(metadata_paths)
-        ):
+        if not isinstance(metadata_paths, list) or not metadata_paths:
             raise ValueError(
-                f"metadata must be a nonempty JSON list of distinct bitstream paths for {clip}"
+                f"metadata must be a nonempty JSON list of bitstreams for {clip}"
             )
-        metadata = sum(size(path) for path in metadata_paths)
+        metadata_files = [bitstream(value) for value in metadata_paths]
+        if len(set(metadata_files)) != len(metadata_files):
+            raise ValueError(f"Duplicate metadata bitstream for {clip}")
+        metadata = sum(path.stat().st_size for path in metadata_files)
         output.append(
             {
                 "clip": clip,

@@ -1,8 +1,8 @@
-model_path: pretrained_models/MetaVSR
+model_path: pretrained_models/MetaVSR/stage2
 model_name: metavsr-s2
 model_type: real-sr-image-video
 training_type: sft
-output_dir: outputs/UDM10
+output_dir: outputs/benchmarks/UDM10
 report_to: none
 data_root: datasets/train
 video_column: datasets/train/HQ-VSR.txt

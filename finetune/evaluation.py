@@ -1,7 +1,9 @@
 """The main-table metric protocol, shared by MetaVSR and external baselines."""
 
 import logging
+import re
 from pathlib import Path
+
 import numpy as np
 import torch
 from PIL import Image
@@ -16,14 +18,35 @@ def create_metrics(device):
     return {name: pyiqa.create_metric(name, device=device).eval() for name in METRICS}
 
 
+def save_prediction_frames(frames, directory):
+    directory.mkdir(parents=True, exist_ok=True)
+    for index, frame in enumerate(frames):
+        frame.save(directory / f"{index:08d}.png")
+    # A shorter rerun must not leave old frames for the standalone scorer.
+    for path in directory.glob("[0-9]" * 8 + ".png"):
+        if int(path.stem) >= len(frames) and path.is_file():
+            path.unlink()
+
+
+def _frame_order(frame):
+    parts = re.split(r"(\d+)", frame.name)
+    natural = [int(part) if part.isdecimal() else part for part in parts]
+    return natural, frame.name
+
+
 def read_frames(path):
     """Read ordered RGB PNG/JPEG frames or a video, returning FCHW in [0, 1]."""
     path = Path(path)
     if path.is_dir():
-        paths = sorted(
-            p for p in path.iterdir() if p.suffix.lower() in {".png", ".jpg", ".jpeg"}
+        paths = (
+            p
+            for p in path.iterdir()
+            if p.suffix.lower() in {".png", ".jpg", ".jpeg"} and p.is_file()
         )
-        arrays = [np.asarray(Image.open(p).convert("RGB")) for p in paths]
+        arrays = []
+        for frame in sorted(paths, key=_frame_order):
+            with Image.open(frame) as image:
+                arrays.append(np.asarray(image.convert("RGB")))
     else:
         from decord import DECORDError
         from finetune.data_modules.utils import preprocess_video_match

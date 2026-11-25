@@ -27,7 +27,7 @@ def load_config(path, overrides=()):
     return Args.model_validate(values)
 
 
-def parse_config(description):
+def parse_config(description, *, val_only=None):
     parser = argparse.ArgumentParser(description=description)
     parser.add_argument("--config", type=Path, required=True)
     parser.add_argument("--set", nargs="*", default=[], metavar="KEY=VALUE")
@@ -38,6 +38,10 @@ def parse_config(description):
     )
     options = parser.parse_args()
     config = load_config(options.config, options.set)
+    if val_only is True and not config.val_only:
+        parser.error("The validation recipe must set val_only: true")
+    if val_only is False and config.val_only:
+        parser.error("Use validate.py for standalone validation")
     if options.check:
         print(yaml.safe_dump(config.model_dump(mode="json"), sort_keys=False))
         return None

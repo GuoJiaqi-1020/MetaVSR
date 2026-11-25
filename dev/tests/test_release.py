@@ -1,5 +1,6 @@
 """Small functional checks; no pretrained models or datasets are downloaded."""
 
+import csv
 import json
 import subprocess
 import sys
@@ -32,6 +33,102 @@ def test_benchmark_uses_paper_tiles(dataset, resolution):
         text=True,
     )
     assert yaml.safe_load(config)["train_resolution"] == resolution
+
+
+def test_direct_validation_uses_readme_paths():
+    config = load_config("configs/validation.yaml")
+    assert config.model_path == Path("pretrained_models/MetaVSR/stage2")
+    assert config.output_dir == Path("outputs/benchmarks/UDM10")
+
+
+@pytest.mark.parametrize(
+    ("script", "config"),
+    [("train.py", "validation"), ("validate.py", "stage2")],
+)
+def test_check_rejects_wrong_recipe(script, config):
+    result = subprocess.run(
+        [sys.executable, script, "--config", f"configs/{config}.yaml", "--check"],
+        capture_output=True,
+        text=True,
+    )
+    assert result.returncode != 0 and "validation" in result.stderr
+
+
+def test_frame_directory_uses_numeric_order(tmp_path):
+    from PIL import Image
+    from finetune.evaluation import read_frames
+
+    for i in (10, 2, 1):
+        Image.new("RGB", (4, 4), (i, i, i)).save(tmp_path / f"frame{i}.png")
+    assert read_frames(tmp_path)[:, 0, 0, 0].mul(255).round().tolist() == [1, 2, 10]
+
+
+def test_shorter_rerun_replaces_previous_prediction_sequence(tmp_path):
+    from PIL import Image
+    from finetune.evaluation import read_frames, save_prediction_frames
+
+    frames = [Image.new("RGB", (4, 4), (n, n, n)) for n in (1, 2, 3)]
+    note = tmp_path / "notes.txt"
+    note.write_text("keep")
+    save_prediction_frames(frames, tmp_path)
+    save_prediction_frames(frames[1:], tmp_path)
+    assert read_frames(tmp_path)[:, 0, 0, 0].mul(255).round().tolist() == [2, 3]
+    assert note.read_text() == "keep"
+
+
+def test_validation_manifest_counts_and_output_names(tmp_path):
+    from finetune.trainer import Trainer
+
+    for filename in ("first.mkv", "second.mkv"):
+        (tmp_path / filename).touch()
+    for manifest in ("LQ.txt", "GT.txt", "Metadata.txt"):
+        (tmp_path / manifest).write_text("first.mkv\nsecond.mkv\n")
+    prompts = tmp_path / "prompts.txt"
+    args = load_config(
+        "configs/validation.yaml",
+        [
+            f"validation_dir={tmp_path}",
+            f"canny_base_dir={tmp_path}",
+            "validation_prompts=prompts.txt",
+            "eval_metric_list=",
+        ],
+    )
+    trainer = SimpleNamespace(args=args, state=SimpleNamespace())
+    prompts.write_text("\nsecond prompt\n")
+    Trainer.prepare_for_validation(trainer)
+    assert trainer.state.validation_prompts == ["", "second prompt"]
+    prompts.write_text("only one prompt\n")
+    with pytest.raises(ValueError, match="Expected 2 validation prompts, found 1"):
+        Trainer.prepare_for_validation(trainer)
+    args.validation_prompts = None
+    (tmp_path / "GT.txt").write_text("second.mkv\nfirst.mkv\n")
+    with pytest.raises(ValueError, match="GT clip order"):
+        Trainer.prepare_for_validation(trainer)
+    (tmp_path / "GT.txt").write_text("first.mkv\nfirst.mkv\n")
+    with pytest.raises(ValueError, match="GT clip order"):
+        Trainer.prepare_for_validation(trainer)
+    (tmp_path / "GT.txt").write_text("first.mkv\nsecond.mkv\n")
+    for filename in ("first_top10p.mkv", "second_top10p.mkv"):
+        (tmp_path / filename).touch()
+    (tmp_path / "Metadata.txt").write_text("second_top10p.mkv\nfirst_top10p.mkv\n")
+    with pytest.raises(ValueError, match="metadata clip order"):
+        Trainer.prepare_for_validation(trainer)
+    (tmp_path / "Metadata.txt").write_text("first_top10p.mkv\nsecond_top10p.mkv\n")
+    Trainer.prepare_for_validation(trainer)
+    (tmp_path / "LQ.txt").write_text("first.mkv\nfirst.mkv\n")
+    with pytest.raises(ValueError, match="clip IDs must be unique"):
+        Trainer.prepare_for_validation(trainer)
+
+
+def test_temporal_alignment_is_checked_before_padding():
+    from finetune.data_modules.utils import preprocess_video_match
+
+    frames = torch.zeros(5, 3, 16, 16)
+    assert (
+        preprocess_video_match(frames, is_match=True, expected_frames=5).shape[0] == 9
+    )
+    with pytest.raises(ValueError, match="5 frames; expected 6"):
+        preprocess_video_match(frames, is_match=True, expected_frames=6)
 
 
 def test_patch_selection_preserves_high_error_regions():
@@ -99,6 +196,51 @@ def test_summary_rejects_mismatched_clip_sets(tmp_path):
     paths[0].write_text(json.dumps(record))
     with pytest.raises(ValueError, match="one per-clip entry"):
         collect(paths[:1], allow_partial=True)
+
+
+def test_table_checks_reported_mean_against_each_clip(tmp_path):
+    from finetune.evaluation import METRICS, PROTOCOL
+
+    scores = dict.fromkeys(METRICS, 1.0)
+    result = {
+        "dataset": "UDM10",
+        "method": "MetaVSR-2B",
+        "protocol": PROTOCOL,
+        "num_clips": 2,
+        "metrics": scores.copy(),
+        "per_clip": [
+            {"clip": "a", "metrics": scores},
+            {"clip": "b", "metrics": {**scores, "ssim": 0.9999}},
+        ],
+    }
+    path = tmp_path / "metrics.json"
+    path.write_text(json.dumps(result))
+    assert collect([path], allow_partial=True)
+    result["metrics"]["ssim"] = 0.5
+    path.write_text(json.dumps(result))
+    with pytest.raises(ValueError, match="ssim disagrees with the per-clip mean"):
+        collect([path], allow_partial=True)
+
+
+def test_rate_audit_counts_distinct_bitstreams(tmp_path):
+    from scripts.audit_rates import audit
+
+    (tmp_path / "video.mkv").write_bytes(b"video")
+    (tmp_path / "a.jb2").write_bytes(b"abc")
+    (tmp_path / "b.jb2").write_bytes(b"de")
+    manifest = tmp_path / "rates.csv"
+
+    def write(chunks):
+        with manifest.open("w", newline="") as handle:
+            writer = csv.writer(handle)
+            writer.writerow(["clip", "original_lq", "compressed_lq", "metadata"])
+            writer.writerow(["a", "video.mkv", "video.mkv", json.dumps(chunks)])
+
+    write(["a.jb2", "b.jb2"])
+    assert audit(manifest)["totals"]["total_bytes"] == 10
+    write(["a.jb2", "./a.jb2"])
+    with pytest.raises(ValueError, match="Duplicate metadata bitstream"):
+        audit(manifest)
 
 
 def tiny_trainer(stage, image_ratio=0):

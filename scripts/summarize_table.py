@@ -43,14 +43,37 @@ def collect(paths, allow_partial=False):
             raise ValueError(f"Incomplete metrics in {path}")
         if not all(math.isfinite(value) for value in record["metrics"].values()):
             raise ValueError(f"Nonfinite metrics in {path}")
-        clips = [row["clip"] for row in record.get("per_clip", [])]
+        per_clip = record.get("per_clip", [])
+        clips = [row["clip"] for row in per_clip]
         if len(clips) != record["num_clips"] or len(set(clips)) != len(clips):
-            raise ValueError(f"Expected one per-clip entry for each reported clip in {path}")
+            raise ValueError(
+                f"Expected one per-clip entry for each reported clip in {path}"
+            )
         if not allow_partial and len(clips) != CLIP_COUNTS[key[0]]:
             raise ValueError(
                 f"{key[0]} requires {CLIP_COUNTS[key[0]]} clips for the paper comparison, "
                 f"got {len(clips)}. Use --allow-partial for a subset."
             )
+        if any("metrics" in row for row in per_clip):
+            for row in per_clip:
+                values = row.get("metrics")
+                if not isinstance(values, dict) or set(values) != set(METRICS):
+                    raise ValueError(
+                        f"Incomplete per-clip metrics for {row['clip']} in {path}"
+                    )
+                if not all(math.isfinite(value) for value in values.values()):
+                    raise ValueError(
+                        f"Nonfinite per-clip metrics for {row['clip']} in {path}"
+                    )
+            for name in METRICS:
+                mean = math.fsum(row["metrics"][name] for row in per_clip) / len(clips)
+                # Both evaluators round the equal-weight clip mean to four decimal places.
+                if not math.isclose(
+                    record["metrics"][name], mean, rel_tol=0, abs_tol=0.00005 + 1e-12
+                ):
+                    raise ValueError(
+                        f"Reported {name} disagrees with the per-clip mean in {path}"
+                    )
         records[key] = record
     missing = {(d, m) for d in DATASETS for m in METHODS} - records.keys()
     if missing and not allow_partial:

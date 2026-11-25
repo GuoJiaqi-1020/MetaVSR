@@ -4,11 +4,9 @@ from finetune.config import parse_config
 
 
 def main():
-    args = parse_config("MetaVSR training")
+    args = parse_config("MetaVSR training", val_only=False)
     if args is None:
         return
-    if args.val_only:
-        raise ValueError("Use validate.py for standalone validation")
     from finetune.models.utils import get_model_cls
 
     get_model_cls(args.model_name, args.training_type)(args).fit()
