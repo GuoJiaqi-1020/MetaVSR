@@ -1,0 +1,47 @@
+model_path: pretrained_models/CogVideoX-2B
+model_name: metavsr-s1
+model_type: real-sr
+training_type: sft
+output_dir: outputs/stage1
+report_to: none
+data_root: datasets/train
+video_column: datasets/train/HQ-VSR.txt
+image_data_root: datasets/train
+image_column: datasets/train/DIV2K_train_HR.txt
+train_epochs: 1000
+train_steps: 7500
+seed: 42
+batch_size: 1
+gradient_accumulation_steps: 1
+mixed_precision: fp16
+learning_rate: 2e-05
+max_grad_norm: 0.1
+lr_scheduler: constant_with_warmup
+lr_warmup_steps: 100
+optimizer: adamw
+beta1: 0.9
+beta2: 0.95
+epsilon: 1e-08
+weight_decay: 0.0001
+gradient_checkpointing: true
+num_workers: 0
+pin_memory: true
+checkpointing_steps: 500
+checkpointing_limit: 5
+train_resolution: [25, 320, 640]
+video_resolution_schedule: [[25, 320, 640], [17, 720, 1280]]
+video_resolution_switch_steps: [0, 5000]
+image_resolution_schedule: [[1, 320, 640], [1, 720, 1280]]
+image_resolution_switch_steps: [0, 5000]
+image_ratio: 0.2
+is_cache: false
+empty_prompt: true
+sr_noise_step: 399
+degradation_config: finetune/configs/degradation_image_video.yaml
+enable_canny: true
+canny_threshold1: 50
+canny_threshold2: 150
+canny_kernel_size: 5
+canny_sigma: 1.4
+canny_merge_method: omni
+do_validation: false
