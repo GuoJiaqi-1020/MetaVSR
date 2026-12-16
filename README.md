@@ -2,7 +2,13 @@
 
 ### Rate-Constrained Edge Metadata for Sender–Receiver Generative Video Super-Resolution
 
-**[NeurIPS 2026](https://neurips.cc/virtual/2026/poster/150084)** · Official PyTorch implementation
+<p align="center">
+  <a href="https://arxiv.org/abs/2612.23313"><img src="https://img.shields.io/badge/arXiv-2612.23313-b31b1b.svg" alt="arXiv"></a>
+  <a href="https://arxiv.org/pdf/2612.23313"><img src="https://img.shields.io/badge/Paper-PDF-green.svg" alt="Paper PDF"></a>
+  <a href="https://neurips.cc/virtual/2026/poster/150084"><img src="https://img.shields.io/badge/NeurIPS-2026-blue.svg" alt="NeurIPS 2026"></a>
+</p>
+
+**[NeurIPS 2026](https://neurips.cc/virtual/2026/poster/150084)** · **[arXiv](https://arxiv.org/abs/2612.23313)** · Official PyTorch implementation
 
 **Jiaqi Guo¹, Mingzhen Li¹, Haohong Wang², Aggelos K. Katsaggelos¹**<br>
 ¹ Northwestern University · ² TCL
