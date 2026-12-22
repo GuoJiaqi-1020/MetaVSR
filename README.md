@@ -1,5 +1,5 @@
 <h1 align="center">
-  <a href="https://guojiaqi-1020.github.io/MetaVSR/"><img src="docs/mark.svg" width="40" height="40" align="center" alt="MetaVSR logo"></a>
+  <a href="https://guojiaqi-1020.github.io/MetaVSR/"><img src="docs/mark.svg" width="40" height="40" align="top" alt="MetaVSR logo"></a>
   [NeurIPS'26] MetaVSR
 </h1>
 
