@@ -1,6 +1,14 @@
-# MetaVSR
+<h1 align="center">
+  <a href="https://guojiaqi-1020.github.io/MetaVSR/"><img src="docs/mark.svg" width="40" height="40" align="center" alt="MetaVSR logo"></a>
+  MetaVSR
+</h1>
 
-### Rate-Constrained Edge Metadata for Sender–Receiver Generative Video Super-Resolution
+<h3 align="center">Rate-Constrained Edge Metadata for Sender–Receiver Generative Video Super-Resolution</h3>
+
+<p align="center">
+  <strong>Jiaqi Guo<sup>1</sup>, Mingzhen Li<sup>1</sup>, Haohong Wang<sup>2</sup>, Aggelos K. Katsaggelos<sup>1</sup></strong><br>
+  <sup>1</sup> Northwestern University &nbsp; · &nbsp; <sup>2</sup> TCL
+</p>
 
 <p align="center">
   <a href="https://arxiv.org/abs/2612.23313"><img src="https://img.shields.io/badge/arXiv-2612.23313-b31b1b.svg" alt="arXiv"></a>
@@ -8,14 +16,15 @@
   <a href="https://neurips.cc/virtual/2026/poster/150084"><img src="https://img.shields.io/badge/NeurIPS-2026-blue.svg" alt="NeurIPS 2026"></a>
 </p>
 
-**[NeurIPS 2026](https://neurips.cc/virtual/2026/poster/150084)** · **[arXiv](https://arxiv.org/abs/2612.23313)** · Official PyTorch implementation
-
-**Jiaqi Guo¹, Mingzhen Li¹, Haohong Wang², Aggelos K. Katsaggelos¹**<br>
-¹ Northwestern University · ² TCL
+<p align="center">
+  <strong><a href="https://guojiaqi-1020.github.io/MetaVSR/">🎬 Interactive demo</a></strong> &nbsp; · &nbsp;
+  <a href="https://huggingface.co/Jacky1020/MetaVSR/tree/main/stage2">🤗 Model weights</a> &nbsp; · &nbsp;
+  <a href="https://huggingface.co/datasets/Jacky1020/MetaSPS">🏟️ MetaSPS dataset</a>
+</p>
 
 [Overview](#overview) · [Installation](#installation) · [Data and models](#data-and-models) · [MetaSPS](#metasps-dataset) · [Training](#training) · [Inference](#inference) · [Results](#results)
 
-MetaVSR transmits compact Canny edge metadata alongside a compressed video stream to guide one-step generative video super-resolution. The base video and metadata share a transmission budget: **R_total = R_video + R_meta**.
+This is the official PyTorch implementation of **MetaVSR**. It transmits compact Canny edge metadata alongside a compressed video stream to guide one-step generative video super-resolution. The base video and metadata share a transmission budget: **R_total = R_video + R_meta**.
 
 <p align="center">
   <img src="assets/sender_receiver.png" width="880" alt="The sender transmits a compressed base video and structural metadata under a shared transmission budget; the receiver reconstructs the high-resolution video.">
@@ -118,6 +127,16 @@ For SPMCS, YouHQ40, RealVSR and MVSR4x, substitute the dataset name and extract 
 For the paper comparison, use `metrics.json` in the output directory. Tiled predictions are scored before conversion to 8-bit PNG, so rescoring the saved frames can give slightly different values.
 
 ## Results
+
+### 🎥 Interactive video comparisons
+
+Open the [interactive demo](https://guojiaqi-1020.github.io/MetaVSR/) to compare the LR input, MetaVSR 4× reconstruction and original HR reference across five clips. Drag the divider while the video plays, or pause and turn on **Edge overlay** to inspect the transmitted contours.
+
+<p align="center">
+  <a href="https://guojiaqi-1020.github.io/MetaVSR/"><img src="docs/media/comparison.jpg" width="880" alt="Alpine village from YouHQ40. The left half shows the LR input and the right half shows the MetaVSR 4× reconstruction."></a>
+</p>
+
+### 🔍 Qualitative results
 
 Visual comparisons with other generative VSR models highlight MetaVSR's recovery of fine structures.
 
